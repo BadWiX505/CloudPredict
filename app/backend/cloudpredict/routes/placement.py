@@ -49,9 +49,11 @@ def recommend(
     forecaster: ForecastService = Depends(get_forecaster),
 ) -> PlacementResponse:
     cursor = store.resolve_cursor(body.cursor)
-    _, states = collect_states(store, forecaster, cursor)
+    timestamp, states = collect_states(store, forecaster, cursor)
     r = policy.recommend(states, body.cpu_vcpus, body.memory_gib)
     return PlacementResponse(
+        cursor=cursor,
+        timestamp=timestamp,
         heuristic=r["heuristic"],
         status=r["status"],
         recommended=_out(r["recommended"]) if r["recommended"] else None,

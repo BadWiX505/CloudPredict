@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { CircleCheck, Compass, PackagePlus, Server } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CircleCheck, Clock, Compass, PackagePlus, Server } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { SimulatedTag } from '../components/ui/SimulatedTag';
 import { Card } from '../components/ui/Card';
@@ -13,6 +13,7 @@ import { useAppStatus } from '../state/AppStatusContext';
 import { useSimulation } from '../state/SimulationContext';
 import { formatGib, formatPercent, formatVcpu, MISSING } from '../lib/format';
 import { forecastUnavailableLabel, predictedCpu } from '../lib/status';
+import { formatUtcDateTime } from '../lib/time';
 import type { PlacementCandidate, PlacementRequest, VmSummary } from '../types/api';
 
 interface Row {
@@ -76,6 +77,16 @@ export function PlacementPage() {
 
   const recommend = useApiAction((req: PlacementRequest, signal) => api.recommendPlacement(req, signal));
   const res = recommend.data;
+  const resetRecommend = recommend.reset;
+
+  // Après un reset du replay, une recommandation (reçue ou en cours) porte sur
+  // l'ancienne simulation : elle est abandonnée.
+  useEffect(() => resetRecommend(), [sim.epoch, resetRecommend]);
+
+  const staleNote =
+    res && sim.snapshot && res.timestamp !== sim.snapshot.timestamp
+      ? `Recommandation calculée pour l'observation du ${formatUtcDateTime(res.timestamp)} ; le replay est maintenant au ${formatUtcDateTime(sim.snapshot.timestamp)}. Relancez la recommandation.`
+      : null;
 
   const cpuVal = parseNumber(cpu);
   const memVal = parseNumber(mem);
@@ -122,8 +133,8 @@ export function PlacementPage() {
               type="submit"
               variant="primary"
               className="w-full"
-              disabled={!online || recommend.loading}
-              disabledReason={!online ? 'Backend indisponible : recommandation impossible.' : undefined}
+              disabled={!online || !sim.snapshot || recommend.loading}
+              disabledReason={!online ? 'Backend indisponible : recommandation impossible.' : !sim.snapshot ? 'Simulation non chargée.' : undefined}
               icon={<Server aria-hidden="true" className="size-4" />}
             >
               {recommend.loading ? 'Calcul…' : 'Recommander une VM'}
@@ -136,6 +147,13 @@ export function PlacementPage() {
         </Card>
 
         <Card className="xl:col-span-2" title="Recommandation" description="Résultat de l'heuristique (aucun déploiement réel)">
+          {staleNote && !recommend.error && (
+            <div className="mb-3">
+              <InlineNotice tone="warning" icon={<Clock className="size-4" />}>
+                {staleNote}
+              </InlineNotice>
+            </div>
+          )}
           {recommend.error ? (
             <ApiErrorState error={recommend.error} compact modelMessage="Le modèle est indisponible : la recommandation ne peut pas être calculée sans prévision." />
           ) : !res ? (

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from .common import StrictModel
 
@@ -35,6 +35,8 @@ class AdditionalCapacity(BaseModel):
 
 class PlacementResponse(BaseModel):
     simulated: Literal[True] = True
+    cursor: int = Field(description="Curseur du replay utilisé pour les mesures et prévisions.")
+    timestamp: AwareDatetime = Field(description="Timestamp UTC de l'observation utilisée.")
     heuristic: str
     status: Literal["recommended", "no_capacity"]
     recommended: PlacementCandidate | None

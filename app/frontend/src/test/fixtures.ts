@@ -3,7 +3,15 @@
  * afin de vérifier l'affichage. Elles ne sont jamais importées par l'application.
  */
 import { vi } from 'vitest';
-import type { HealthResponse, MetricPoint, PredictionState, VmHistoryResponse, VmListResponse, VmSummary } from '../types/api';
+import type {
+  HealthResponse,
+  MetricPoint,
+  PredictionState,
+  SimulationStepResponse,
+  VmHistoryResponse,
+  VmListResponse,
+  VmSummary,
+} from '../types/api';
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -31,9 +39,37 @@ export function vm(id: string, name: string, cpu: number, forecast: PredictionSt
 export function health(modelAvailable: boolean): HealthResponse {
   return {
     status: 'ok',
-    model: { available: modelAvailable, status: modelAvailable ? 'loaded' : 'missing', detail: modelAvailable ? null : 'model.json absent' },
-    simulation: { seed: 42, vm_count: 2, initial_cursor: 3, max_cursor: 100, interval_minutes: 5 },
+    version: 'test',
+    model: {
+      available: modelAvailable,
+      status: modelAvailable ? 'loaded' : 'missing',
+      name: modelAvailable ? 'test-fixture' : null,
+      detail: modelAvailable ? null : 'model.json absent',
+    },
+    simulation: { seed: 42, vm_count: 2, initial_cursor: 3, min_cursor: 3, max_cursor: 100, interval_minutes: 5 },
   };
+}
+
+/** Réponse de /api/simulation/step pour l'observation suivant `cursor`. */
+export function stepResponse(cursor: number, vms: Array<{ id: string; cpu: number; forecast: PredictionState }>, hasNext = true): SimulationStepResponse {
+  const next = cursor + 1;
+  const timestamp = new Date(Date.parse(T) + (next - 3) * 5 * 60_000).toISOString().replace('.000Z', 'Z');
+  return {
+    simulated: true,
+    cursor: next,
+    timestamp,
+    has_next: hasNext,
+    vms: vms.map((v) => ({ vm_id: v.id, point: point(timestamp, v.cpu), forecast: v.forecast })),
+  };
+}
+
+/** Promesse résolue à la demande (réponse backend retardée). */
+export function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
 }
 
 export function vmList(vms: VmSummary[]): VmListResponse {

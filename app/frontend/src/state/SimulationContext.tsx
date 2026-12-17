@@ -40,7 +40,7 @@ interface SimulationValue {
 const SimulationContext = createContext<SimulationValue | null>(null);
 
 export function SimulationProvider({ children }: { children: ReactNode }) {
-  const { backend } = useAppStatus();
+  const { backend, health } = useAppStatus();
   const [epoch, setEpoch] = useState(0);
   const [snapshot, setSnapshot] = useState<VmListResponse | null>(null);
   const [lastStep, setLastStep] = useState<SimulationStepResponse | null>(null);
@@ -74,6 +74,11 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       .then((res) => {
         if (controller.signal.aborted || epochRef.current !== startEpoch) return;
         loadedFor.current = reloadNonce;
+        // Une observation plus récente a pu arriver entre-temps par le replay :
+        // on ne revient jamais en arrière.
+        const latest = snapshotRef.current;
+        if (latest && latest.cursor > res.cursor) return;
+        snapshotRef.current = res;
         setSnapshot(res);
       })
       .catch((e: unknown) => {
@@ -152,6 +157,22 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reload = useCallback(() => setReloadNonce((n) => n + 1), []);
+
+  // Si le backend change de modèle (ex. redémarré avec le model.json des
+  // collègues), les prévisions affichées ne sont plus valides : on recharge une
+  // seule fois l'instantané au MÊME curseur. Si la simulation elle-même change
+  // (graine, durée), le curseur n'a plus de sens : reset complet.
+  const modelKey = health ? `${health.model.status}|${health.model.name ?? ''}` : null;
+  const simKey = health?.simulation ? `${health.simulation.seed}|${health.simulation.max_cursor}` : null;
+  const lastKeys = useRef<{ model: string | null; sim: string | null }>({ model: null, sim: null });
+  useEffect(() => {
+    if (modelKey === null) return;
+    const prev = lastKeys.current;
+    lastKeys.current = { model: modelKey, sim: simKey };
+    if (prev.model === null || !snapshotRef.current) return;
+    if (prev.sim !== null && simKey !== null && prev.sim !== simKey) reset();
+    else if (prev.model !== modelKey) reload();
+  }, [modelKey, simKey, reset, reload]);
 
   const value = useMemo<SimulationValue>(
     () => ({

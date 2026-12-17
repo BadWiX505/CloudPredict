@@ -60,7 +60,13 @@ export function ReplayControls() {
       <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400" aria-live="polite">
         {sim.snapshot ? `Observation : ${formatUtcDateTime(sim.snapshot.timestamp)}` : reason ?? ''}
         {sim.stepping ? ' · requête en cours…' : ''}
+        {sim.snapshot && !sim.hasNext ? ' · fin du replay' : ''}
       </span>
+      {sim.snapshot && sim.error && (
+        <span role="alert" className="basis-full text-xs text-red-700 dark:text-red-300">
+          Replay interrompu : {sim.error.message}
+        </span>
+      )}
     </div>
   );
 }

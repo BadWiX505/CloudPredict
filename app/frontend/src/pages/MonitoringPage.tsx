@@ -21,6 +21,9 @@ import { forecastUnavailableLabel, riskFromCpu } from '../lib/status';
 import { formatUtcDateTime, toEpochMs } from '../lib/time';
 import type { MetricPoint, VmListResponse, VmSummary } from '../types/api';
 
+/** Fenêtre affichée : 24 h de points à 5 minutes. */
+const MAX_HISTORY_POINTS = 288;
+
 /**
  * Historique d'une VM : chargé une fois par (VM, reset), puis complété par
  * les observations reçues via le replay — aucune requête redondante.
@@ -45,7 +48,8 @@ function useVmHistory(vm: VmSummary) {
     setPoints((prev) => {
       const last = prev[prev.length - 1];
       if (!last || toEpochMs(last.timestamp) >= toEpochMs(vm.current.timestamp)) return prev;
-      return [...prev, vm.current];
+      const next = [...prev, vm.current];
+      return next.length > MAX_HISTORY_POINTS ? next.slice(-MAX_HISTORY_POINTS) : next;
     });
   }, [data, vm.id, vm.current]);
 

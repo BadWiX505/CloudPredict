@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
+import { ModelBanner } from '../components/layout/ModelBanner';
 
 export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -28,6 +29,9 @@ export function AppLayout() {
       <div className="lg:pl-64">
         <TopBar onOpenMenu={() => setMenuOpen(true)} />
         <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+          <div className="mb-4 empty:hidden">
+            <ModelBanner />
+          </div>
           <Outlet />
         </main>
       </div>

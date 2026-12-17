@@ -157,11 +157,14 @@ def api(tmp_path):
 
 
 def test_placement_api_uses_inference_for_each_candidate(api):
-    vms = {v["id"]: v for v in api.get("/api/vms", params={"cursor": 100}).json()["vms"]}
+    listing = api.get("/api/vms", params={"cursor": 100}).json()
+    vms = {v["id"]: v for v in listing["vms"]}
     r = api.post("/api/placement/recommend", json={"cpu_vcpus": 1, "memory_gib": 2, "cursor": 100})
     assert r.status_code == 200
     body = r.json()
     assert body["simulated"] is True and "Heuristique de placement" in body["heuristic"]
+    # L'observation utilisée est identifiée (le frontend détecte un résultat périmé).
+    assert body["cursor"] == 100 and body["timestamp"] == listing["timestamp"] and body["timestamp"].endswith("Z")
     assert len(body["candidates"]) == 10
     for c in body["candidates"]:
         v = vms[c["vm_id"]]

@@ -1,9 +1,9 @@
-import { BrainCircuit, Clock, FunctionSquare, Hash, Sigma } from 'lucide-react';
+import { BrainCircuit, CircleCheck, CircleX, Clock, FunctionSquare, Hash, Sigma, TriangleAlert } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { StatCard } from '../components/ui/StatCard';
-import { ApiErrorState, BackendUnavailableState, EmptyState, LoadingState, ModelUnavailableState } from '../components/ui/StateViews';
+import { ApiErrorState, BackendUnavailableState, EmptyState, InlineNotice, LoadingState, ModelUnavailableState } from '../components/ui/StateViews';
 import { CoefficientChart } from '../components/charts/CoefficientChart';
 import { LossCurveChart } from '../components/charts/LossCurveChart';
 import { useAsync } from '../hooks/useAsync';
@@ -11,9 +11,11 @@ import { api } from '../services/api';
 import { useAppStatus } from '../state/AppStatusContext';
 import { formatNumber, formatSigned } from '../lib/format';
 import { EXPECTED_FEATURES, FEATURE_DESCRIPTIONS, TRAINING_TIME_CONVENTION } from '../lib/modelContract';
-import type { ModelArtifactInfo, ModelEvaluation } from '../types/api';
+import type { ModelArtifactInfo, ModelEvaluation, ModelReferenceCheck } from '../types/api';
 
-const isNum = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+const Code = ({ children }: { children: string }) => <code className="font-mono text-xs">{children}</code>;
 
 /** Contrat attendu, affiché quand aucun modèle n'est chargé (proposition à confirmer). */
 function ExpectedContract() {
@@ -25,22 +27,33 @@ function ExpectedContract() {
           <ol className="list-decimal space-y-1 pl-5 text-sm">
             {EXPECTED_FEATURES.map((f) => (
               <li key={f}>
-                <code className="font-mono text-xs">{f}</code> <span className="text-slate-500 dark:text-slate-400">— {FEATURE_DESCRIPTIONS[f]}</span>
+                <Code>{f}</Code> <span className="text-slate-500 dark:text-slate-400">— {FEATURE_DESCRIPTIONS[f]}</span>
               </li>
             ))}
           </ol>
         </div>
         <div className="space-y-3 text-sm">
           <p>
-            Champs requis : <code className="font-mono text-xs">name</code>, <code className="font-mono text-xs">feature_names</code>,{' '}
-            <code className="font-mono text-xs">weights</code>, <code className="font-mono text-xs">bias</code>,{' '}
-            <code className="font-mono text-xs">prediction_horizon_minutes</code> (= 5) et, si la standardisation est utilisée,{' '}
-            <code className="font-mono text-xs">means</code> / <code className="font-mono text-xs">stds</code> dans le même ordre.
+            <strong>Format 1 (contrat proposé)</strong> : <Code>name</Code>, <Code>feature_names</Code>, <Code>weights</Code>, <Code>bias</Code>,{' '}
+            <Code>prediction_horizon_minutes</Code> (= 5) et, si la standardisation est utilisée, <Code>means</Code> / <Code>stds</Code> dans le même
+            ordre.
+          </p>
+          <p>
+            <strong>Format 2 (natif du notebook)</strong> : le fichier <Code>polynomial_regression.json</Code> produit par le notebook d'entraînement (
+            <Code>degree</Code>, <Code>weights</Code>, <Code>mean</Code>, <Code>std</Code>, <Code>metrics</Code>), complété par <Code>feature_names</Code> et{' '}
+            <Code>prediction_horizon_minutes</Code>.
+          </p>
+          <p>
+            Optionnel mais recommandé : <Code>reference_examples</Code> (entrées + prédiction brute attendue) pour vérifier automatiquement que le
+            prétraitement de l'application reproduit celui de l'entraînement.
           </p>
           <p>
             Convention horaire observée dans les notebooks : fuseau <strong>{TRAINING_TIME_CONVENTION.timezone}</strong>, {TRAINING_TIME_CONVENTION.hour_formula}.
           </p>
-          <p className="text-slate-500 dark:text-slate-400">Métriques d'évaluation (MAE, RMSE, R², courbe de perte, comparaison Scikit-learn) : affichées uniquement si l'équipe ML les fournit.</p>
+          <p className="text-slate-500 dark:text-slate-400">
+            Métriques d'évaluation (MAE, RMSE, R², courbe de perte, comparaison Scikit-learn) : affichées uniquement si l'équipe ML les fournit.
+            Détails : <Code>app/backend/models/README.md</Code>.
+          </p>
         </div>
       </div>
     </Card>
@@ -118,25 +131,82 @@ function EvaluationSection({ evaluation }: { evaluation: ModelEvaluation | null 
   );
 }
 
-function ModelDetails({ model }: { model: ModelArtifactInfo }) {
+/** Contrôle automatique sur les exemples de référence de l'équipe ML. */
+function ReferenceCheck({ check }: { check: ModelReferenceCheck | null | undefined }) {
+  if (!check) {
+    return (
+      <InlineNotice tone="warning" icon={<TriangleAlert className="size-4" />}>
+        Aucun exemple de référence (<Code>reference_examples</Code>) dans l'artefact : la concordance du prétraitement avec l'entraînement n'a pas pu
+        être vérifiée automatiquement. Les prévisions restent à valider avec l'équipe ML.
+      </InlineNotice>
+    );
+  }
+  const passed = check.passed === true;
+  return (
+    <InlineNotice tone={passed ? 'info' : 'danger'} icon={passed ? <CircleCheck className="size-4" /> : <CircleX className="size-4" />}>
+      <strong>{passed ? 'Exemples de référence reproduits' : 'Exemples de référence NON reproduits'}</strong> —{' '}
+      {isNum(check.count) ? `${check.count} exemple(s)` : 'exemples'}, écart max {isNum(check.max_abs_error) ? formatNumber(check.max_abs_error, 6) : '—'}{' '}
+      (tolérance {isNum(check.tolerance) ? formatNumber(check.tolerance, 6) : '—'}).
+    </InlineNotice>
+  );
+}
+
+function ModelDetails({ model, detail }: { model: ModelArtifactInfo; detail: string | null | undefined }) {
   const std = model.standardization;
   const standardized = !!std?.enabled;
   const time = model.time_convention ?? null;
+  const degree = model.polynomial_degree ?? 1;
+  const inputs = model.input_features ?? model.feature_names;
+  const warnings = model.warnings ?? [];
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Nom" value={<span className="text-base">{model.name}</span>} icon={<BrainCircuit className="size-5" />} />
-        <StatCard label="Type" value={<span className="text-base">{model.model_type}</span>} tone="neutral" icon={<FunctionSquare className="size-5" />} />
+        <StatCard wrap label="Nom" value={<span className="text-base">{model.name}</span>} icon={<BrainCircuit className="size-5" />} />
+        <StatCard
+          wrap
+          label="Type"
+          value={<span className="text-base">{model.model_type}</span>}
+          hint={model.source_format ? `Format : ${model.source_format}` : undefined}
+          tone="neutral"
+          icon={<FunctionSquare className="size-5" />}
+        />
         <StatCard label="Horizon" value={`${model.prediction_horizon_minutes} min`} tone="cyan" icon={<Clock className="size-5" />} />
-        <StatCard label="Nombre de features" value={model.feature_names.length} tone="neutral" icon={<Hash className="size-5" />} />
+        <StatCard
+          label="Features d'entrée"
+          value={inputs.length}
+          hint={degree > 1 ? `Degré ${degree} : ${model.feature_names.length} termes pondérés` : undefined}
+          tone="neutral"
+          icon={<Hash className="size-5" />}
+        />
+      </div>
+
+      <div className="space-y-3">
+        <ReferenceCheck check={model.reference_check} />
+        {warnings.map((w) => (
+          <InlineNotice key={w} tone="warning" icon={<TriangleAlert className="size-4" />}>
+            {w}
+          </InlineNotice>
+        ))}
+        {warnings.length === 0 && detail && (
+          <InlineNotice tone="warning" icon={<TriangleAlert className="size-4" />}>
+            {detail}
+          </InlineNotice>
+        )}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Formule de prédiction" actions={<Sigma aria-hidden="true" className="size-4 text-slate-400" />}>
           <div className="space-y-3 text-sm">
             <p className="rounded-lg bg-slate-50 p-3 font-mono text-xs dark:bg-slate-800/60">
-              ŷ = b + Σᵢ wᵢ · x′ᵢ{standardized ? '   avec   x′ᵢ = (xᵢ − μᵢ) / σᵢ' : '   avec   x′ᵢ = xᵢ'}
+              {degree > 1 ? (
+                <>
+                  φ(x) = monômes de degré 1 à {degree} des features d'entrée
+                  <br />ŷ = b + Σⱼ wⱼ · φ′ⱼ{standardized ? '   avec   φ′ⱼ = (φⱼ(x) − μⱼ) / σⱼ' : '   avec   φ′ⱼ = φⱼ(x)'}
+                </>
+              ) : (
+                <>ŷ = b + Σᵢ wᵢ · x′ᵢ{standardized ? '   avec   x′ᵢ = (xᵢ − μᵢ) / σᵢ' : '   avec   x′ᵢ = xᵢ'}</>
+              )}
               <br />
               CPU prédit = min(100, max(0, ŷ))
             </p>
@@ -146,7 +216,18 @@ function ModelDetails({ model }: { model: ModelArtifactInfo }) {
               <dt className="text-slate-500">Standardisation</dt>
               <dd>{standardized ? <Badge tone="info">Activée (z-score)</Badge> : <Badge>Non appliquée</Badge>}</dd>
               <dt className="text-slate-500">Convention horaire</dt>
-              <dd>{time ? `${time.timezone} — ${time.hour_formula}` : <span className="text-slate-500">Non précisée dans l'artefact</span>}</dd>
+              <dd>
+                {time ? `${time.timezone} — ${time.hour_formula}` : <span className="text-slate-500">Non précisée</span>}
+                {time?.source && <span className="block text-xs text-slate-500 dark:text-slate-400">Source : {time.source}</span>}
+              </dd>
+              <dt className="text-slate-500">Features d'entrée</dt>
+              <dd className="flex flex-wrap gap-1">
+                {inputs.map((f) => (
+                  <code key={f} className="rounded bg-slate-100 px-1 font-mono text-xs dark:bg-slate-800">
+                    {f}
+                  </code>
+                ))}
+              </dd>
             </dl>
           </div>
         </Card>
@@ -155,14 +236,14 @@ function ModelDetails({ model }: { model: ModelArtifactInfo }) {
         </Card>
       </div>
 
-      <Card title="Table des coefficients" bodyClassName="p-0">
-        <div className="overflow-x-auto">
+      <Card title="Table des coefficients" description={degree > 1 ? `${model.feature_names.length} termes polynomiaux` : undefined} bodyClassName="p-0">
+        <div className="max-h-[32rem] overflow-auto">
           <table className="table-base">
-            <caption className="sr-only">Coefficients et paramètres de standardisation par feature</caption>
+            <caption className="sr-only">Coefficients et paramètres de standardisation par terme</caption>
             <thead>
               <tr>
                 <th scope="col">#</th>
-                <th scope="col">Feature</th>
+                <th scope="col">{degree > 1 ? 'Terme' : 'Feature'}</th>
                 <th scope="col">Coefficient (w)</th>
                 {standardized && <th scope="col">Moyenne (μ)</th>}
                 {standardized && <th scope="col">Écart-type (σ)</th>}
@@ -194,8 +275,10 @@ function ModelDetails({ model }: { model: ModelArtifactInfo }) {
 }
 
 export function ModelInfoPage() {
-  const { backend, model: modelStatus, refresh } = useAppStatus();
-  const { data, error, loading, reload } = useAsync((signal) => api.model(signal), [modelStatus], backend === 'online');
+  const { backend, health, refresh } = useAppStatus();
+  // Rechargé si le backend change de modèle (statut ou nom).
+  const modelKey = health ? `${health.model.status}|${health.model.name ?? ''}` : backend;
+  const { data, error, loading, reload } = useAsync((signal) => api.model(signal), [modelKey], backend === 'online');
 
   let content;
   if (backend === 'checking') content = <LoadingState label="Connexion au backend…" />;
@@ -214,23 +297,26 @@ export function ModelInfoPage() {
         {error.kind === 'model_unavailable' && <ExpectedContract />}
       </div>
     );
-  else if (data && data.available && data.model) content = <ModelDetails model={data.model} />;
+  else if (data && data.available && data.model) content = <ModelDetails model={data.model} detail={data.detail} />;
   else
     content = (
       <div className="space-y-6">
         <ModelUnavailableState>
+          {data?.status === 'invalid' ? 'Le fichier du modèle a été rejeté : ' : ''}
           {data?.detail ?? "Aucun artefact model.json n'est chargé par le backend. Les prévisions restent indisponibles dans toute l'application."}
         </ModelUnavailableState>
         <ExpectedContract />
       </div>
     );
 
+  const loadedType = data?.available && data.model ? data.model.model_type : null;
+
   return (
     <>
       <PageHeader
         title="Model Information"
-        description="Régression linéaire multiple entraînée from scratch par l'équipe ML : contrat, coefficients et évaluation fournie."
-        badges={<Badge tone="info">Multiple Linear Regression</Badge>}
+        description="Modèle de régression entraîné from scratch par l'équipe ML : contrat, coefficients et évaluation fournie. Prévision du CPU à +5 minutes."
+        badges={loadedType ? <Badge tone="info">{loadedType}</Badge> : <Badge>Aucun modèle chargé</Badge>}
       />
       {content}
     </>

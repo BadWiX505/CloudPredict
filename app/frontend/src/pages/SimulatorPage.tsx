@@ -133,7 +133,9 @@ export function SimulatorPage() {
     // Les prévisions ne sont tracées que si elles correspondent aux entrées affichées.
     if (reference && !stale) {
       const showVariant = whatIf && variant !== null;
-      rows[3].forecast = rows[3].measured;
+      // Chaque prévision part du CPU (t) de SES propres entrées.
+      const refCpu = Number(reference.form.cpu_usage);
+      rows[3].forecast = showVariant && Number.isFinite(refCpu) ? refCpu : rows[3].measured;
       if (showVariant) rows[3].variant = rows[3].measured;
       rows.push({
         label: `${lbl(5)} (prévu)`,
@@ -281,7 +283,7 @@ export function SimulatorPage() {
 
         <div className="space-y-6 xl:col-span-3">
           <Card title="Charge actuelle" description="Valeurs saisies ou générées (simulées)">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
               <StatCard label="CPU" value={formatPercent(form.cpu_usage === '' ? null : Number(form.cpu_usage))} icon={<Cpu className="size-5" />} />
               <StatCard label="Mémoire" value={formatPercent(form.mem_usage === '' ? null : Number(form.mem_usage))} tone="neutral" icon={<MemoryStick className="size-5" />} />
               <StatCard

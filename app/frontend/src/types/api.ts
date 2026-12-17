@@ -76,6 +76,8 @@ export type ModelLoadStatus = 'loaded' | 'missing' | 'invalid';
 
 export interface HealthResponse {
   status: 'ok';
+  /** Version du backend CloudPredict. */
+  version?: string;
   model: {
     available: boolean;
     status: ModelLoadStatus;
@@ -86,6 +88,8 @@ export interface HealthResponse {
     seed: number;
     vm_count: number;
     initial_cursor: number;
+    /** Premier curseur utilisable (3 retards CPU nécessaires). */
+    min_cursor?: number;
     max_cursor: number;
     interval_minutes: number;
   } | null;
@@ -209,6 +213,9 @@ export interface PlacementCandidate {
 
 export interface PlacementResponse {
   simulated: true;
+  /** Curseur et timestamp UTC de l'observation utilisée. */
+  cursor: number;
+  timestamp: IsoUtc;
   heuristic: string;
   status: 'recommended' | 'no_capacity';
   recommended: PlacementCandidate | null;
@@ -235,6 +242,11 @@ export interface AutoscalingRequest {
   min_instances: number;
   max_instances: number;
   cursor: number | null;
+  /**
+   * Instances simulées actuellement allouées, détenues par le client (après
+   * application de recommandations). Absent = valeurs initiales de l'inventaire.
+   */
+  current_instances?: Record<string, number> | null;
 }
 
 export interface AutoscalingDecision {
@@ -287,11 +299,18 @@ export interface ModelEvaluation {
   } | null;
 }
 
+/** Résultat de la vérification sur les exemples de référence de l'équipe ML. */
+export type ModelReferenceCheck = Record<string, unknown>;
+
 export interface ModelArtifactInfo {
   name: string;
   model_type: string;
   prediction_horizon_minutes: number;
+  /** Termes associés aux poids (= features d'entrée si degré 1). */
   feature_names: string[];
+  /** Features d'entrée dans l'ordre d'entraînement. */
+  input_features?: string[] | null;
+  polynomial_degree?: number;
   weights: number[];
   bias: number;
   standardization: {
@@ -302,8 +321,15 @@ export interface ModelArtifactInfo {
   time_convention?: {
     timezone: string;
     hour_formula: string;
+    hour_includes_minutes?: boolean | null;
+    /** « artefact » ou convention par défaut à confirmer. */
+    source?: string | null;
   } | null;
   evaluation?: ModelEvaluation | null;
+  /** Format du fichier chargé (contrat proposé ou format natif du notebook). */
+  source_format?: string | null;
+  warnings?: string[];
+  reference_check?: ModelReferenceCheck | null;
 }
 
 export interface ModelInfoResponse {

@@ -19,9 +19,11 @@ interface StatCardProps {
   tone?: Tone;
   /** Valeur absente : affichée en grisé. */
   muted?: boolean;
+  /** Texte long (nom, type) : retour à la ligne au lieu de tronquer. */
+  wrap?: boolean;
 }
 
-export function StatCard({ label, value, hint, icon, tone = 'info', muted }: StatCardProps) {
+export function StatCard({ label, value, hint, icon, tone = 'info', muted, wrap }: StatCardProps) {
   return (
     <div className="flex items-start gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       {icon && (
@@ -33,7 +35,8 @@ export function StatCard({ label, value, hint, icon, tone = 'info', muted }: Sta
         <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
         <p
           className={cn(
-            'mt-1 truncate text-2xl font-semibold tabular-nums',
+            'mt-1 text-2xl font-semibold tabular-nums',
+            wrap ? 'break-words' : 'truncate',
             muted ? 'text-base text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white',
           )}
         >

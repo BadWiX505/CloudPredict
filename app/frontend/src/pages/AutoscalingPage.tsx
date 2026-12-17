@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Equal, ScrollText, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Clock, Equal, RotateCcw, ScrollText, SlidersHorizontal } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { SimulatedTag } from '../components/ui/SimulatedTag';
 import { Card } from '../components/ui/Card';
 import { Badge, type Tone } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { NumberField } from '../components/ui/Fields';
-import { ApiErrorState, EmptyState } from '../components/ui/StateViews';
+import { ApiErrorState, EmptyState, InlineNotice } from '../components/ui/StateViews';
 import { CapacityChart } from '../components/charts/CapacityChart';
 import { useApiAction } from '../hooks/useAsync';
 import { api } from '../services/api';
@@ -40,8 +40,23 @@ export function AutoscalingPage() {
   const [form, setForm] = useState<ScalingForm>({ high: '75', low: '25', min: '1', max: '5' });
   const [submitted, setSubmitted] = useState(false);
   const [journal, setJournal] = useState<AutoscalingLogEntry[]>([]);
+  /**
+   * Capacité simulée détenue par CE navigateur (aucun état serveur) : vide =
+   * valeurs initiales de l'inventaire ; sinon envoyée en `current_instances`.
+   */
+  const [instances, setInstances] = useState<Record<string, number>>({});
+  const [appliedAt, setAppliedAt] = useState<string | null>(null);
 
   const recommend = useApiAction((req: AutoscalingRequest, signal) => api.recommendAutoscaling(req, signal));
+  const resetRecommend = recommend.reset;
+
+  // Reset du replay : la capacité simulée et la recommandation en cours (ou
+  // reçue) appartiennent à l'ancienne simulation et sont abandonnées.
+  useEffect(() => {
+    resetRecommend();
+    setInstances({});
+    setAppliedAt(null);
+  }, [sim.epoch, resetRecommend]);
   const res = recommend.data;
   const { errors, values } = validateScaling(form);
   const shown = submitted ? errors : {};
@@ -60,10 +75,29 @@ export function AutoscalingPage() {
     e.preventDefault();
     setSubmitted(true);
     if (!values) return;
-    void recommend.run({ ...values, cursor: sim.cursor });
+    setAppliedAt(null);
+    const hasOverrides = Object.keys(instances).length > 0;
+    void recommend.run({ ...values, cursor: sim.cursor, ...(hasOverrides ? { current_instances: instances } : {}) });
   };
 
   const set = (k: keyof ScalingForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  const applied = res !== null && appliedAt === res.timestamp;
+  const applyRecommendations = () => {
+    if (!res) return;
+    setInstances(Object.fromEntries(res.decisions.map((d) => [d.vm_id, d.recommended_instances])));
+    setAppliedAt(res.timestamp);
+  };
+  const resetInstances = () => {
+    setInstances({});
+    setAppliedAt(null);
+    resetRecommend();
+  };
+  const customCapacity = Object.keys(instances).length > 0;
+  const staleNote =
+    res && sim.snapshot && res.timestamp !== sim.snapshot.timestamp
+      ? `Calculées pour l'observation du ${formatUtcDateTime(res.timestamp)} ; le replay est maintenant au ${formatUtcDateTime(sim.snapshot.timestamp)}. Relancez le calcul.`
+      : null;
 
   return (
     <>
@@ -86,17 +120,57 @@ export function AutoscalingPage() {
               type="submit"
               variant="primary"
               className="w-full"
-              disabled={!online || recommend.loading}
-              disabledReason={!online ? 'Backend indisponible : recommandations impossibles.' : undefined}
+              disabled={!online || !sim.snapshot || recommend.loading}
+              disabledReason={!online ? 'Backend indisponible : recommandations impossibles.' : !sim.snapshot ? 'Simulation non chargée.' : undefined}
             >
               {recommend.loading ? 'Calcul…' : 'Calculer les recommandations'}
             </Button>
             {!online && <p className="text-xs text-red-600 dark:text-red-400">Backend indisponible : aucune recommandation ne peut être calculée.</p>}
             <p className="text-xs text-slate-500 dark:text-slate-400">Contraintes : 0 ≤ seuil bas &lt; seuil haut ≤ 100 et 1 ≤ min ≤ max.</p>
+            <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Capacité simulée : {customCapacity ? 'modifiée dans cette session (recommandations appliquées).' : "valeurs initiales de l'inventaire."} Aucune
+                ressource réelle n'est provisionnée.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={applyRecommendations}
+                  disabled={!res || applied || recommend.loading}
+                  disabledReason={!res ? 'Calculez des recommandations avant de les appliquer.' : applied ? 'Déjà appliquées : relancez le calcul.' : undefined}
+                  icon={<Check aria-hidden="true" className="size-3.5" />}
+                >
+                  Appliquer (simulation)
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={resetInstances}
+                  disabled={!customCapacity}
+                  disabledReason="La capacité est déjà celle de l'inventaire."
+                  icon={<RotateCcw aria-hidden="true" className="size-3.5" />}
+                >
+                  Capacité initiale
+                </Button>
+              </div>
+            </div>
           </form>
         </Card>
 
         <Card className="xl:col-span-2" title="Capacité actuelle vs suggérée" description="Nombre d'instances par VM (simulation)">
+          {res && !recommend.error && (applied || staleNote) && (
+            <div className="mb-3">
+              {applied ? (
+                <InlineNotice tone="info" icon={<Check className="size-4" />}>
+                  Recommandations appliquées à la capacité simulée. Relancez le calcul pour obtenir la décision suivante.
+                </InlineNotice>
+              ) : (
+                <InlineNotice tone="warning" icon={<Clock className="size-4" />}>
+                  {staleNote}
+                </InlineNotice>
+              )}
+            </div>
+          )}
           {recommend.error ? (
             <ApiErrorState error={recommend.error} compact modelMessage="Le modèle est indisponible : les recommandations reposent sur le CPU prédit." />
           ) : res ? (
