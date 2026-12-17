@@ -2,3 +2,5 @@ numpy
 pandas
 matplotlib
 jupyter
+seaborn
+scikit-learn
