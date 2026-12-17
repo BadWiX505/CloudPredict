@@ -13,7 +13,7 @@ from . import __version__
 from .config import Settings
 from .errors import install_error_handlers
 from .inference.service import ForecastService
-from .routes import health, model, pending, predict, scenarios, simulation, vms
+from .routes import autoscaling, health, model, placement, predict, scenarios, simulation, vms
 from .simulation.store import SimulationStore
 
 DESCRIPTION = """
@@ -22,8 +22,9 @@ API de **CloudPredict** : prévision de l'utilisation CPU d'une VM à **+5 minut
 * Toutes les VMs, mesures et décisions d'infrastructure sont **simulées**.
 * Timestamps ISO 8601 en **UTC** (suffixe `Z`) ; utilisations en %, débits en KB/s.
 * Le curseur du replay est **fourni par le client** à chaque requête : aucun état n'est partagé entre sessions.
+* Placement et autoscaling sont des **décisions simulées** fondées sur la prévision à +5 min.
 * Erreurs : `{"error": {"code", "message", "details"}}` — 422 entrée invalide, 404 inconnu,
-  409 fin du replay, 501 non implémenté, 503 `model_unavailable`.
+  409 fin du replay, 503 `model_unavailable`.
 """
 
 
@@ -49,7 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_error_handlers(app)
 
-    for module in (health, model, vms, simulation, scenarios, predict, pending):
+    for module in (health, model, vms, simulation, scenarios, predict, placement, autoscaling):
         app.include_router(module.router, prefix="/api")
     return app
 

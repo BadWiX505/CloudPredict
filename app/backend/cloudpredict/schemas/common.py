@@ -69,7 +69,6 @@ def error_responses(*codes: int) -> dict[int | str, dict[str, Any]]:
         404: "Ressource inconnue (ex. VM).",
         409: "Conflit (ex. fin du replay).",
         422: "Entrée invalide.",
-        501: "Route déclarée mais pas encore implémentée.",
         503: "Modèle indisponible (code model_unavailable).",
     }
     return {c: {"model": ErrorEnvelope, "description": descriptions.get(c, "Erreur.")} for c in codes}

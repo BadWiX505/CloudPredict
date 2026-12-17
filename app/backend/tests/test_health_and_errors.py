@@ -37,16 +37,17 @@ def test_model_route_states_absence_without_fake_data(client):
     assert "introuvable" in body["detail"]
 
 
-def test_pending_routes_are_not_presented_as_working(client):
+def test_routes_requiring_forecasts_return_503_without_model(client):
     cases = [
-        ("/api/placement/recommend", {"cpu_vcpus": 1, "memory_gib": 1}, 4),
-        ("/api/autoscaling/recommend", {"high_threshold": 75, "low_threshold": 25, "min_instances": 1, "max_instances": 3}, 4),
+        ("/api/placement/recommend", {"cpu_vcpus": 1, "memory_gib": 1}),
+        ("/api/autoscaling/recommend", {"high_threshold": 75, "low_threshold": 25, "min_instances": 1, "max_instances": 3}),
     ]
-    for path, body, step in cases:
+    for path, body in cases:
         r = client.post(path, json=body)
-        assert r.status_code == 501, path
-        assert r.json()["error"]["code"] == "not_implemented"
-        assert r.json()["error"]["details"]["planned_step"] == step
+        assert r.status_code == 503, path
+        err = r.json()["error"]
+        assert err["code"] == "model_unavailable"
+        assert "ne peut pas être calculée" in err["message"]
 
 
 def test_openapi_documents_all_routes(client):
@@ -65,5 +66,5 @@ def test_openapi_documents_all_routes(client):
     }
     present = {(m, p) for p, ops in paths.items() for m in ops}
     assert expected <= present
-    assert "non implémentée" in paths["/api/placement/recommend"]["post"]["summary"]
-    assert "non implémentée" not in paths["/api/predict"]["post"]["summary"]
+    summaries = [op.get("summary", "") for ops in paths.values() for op in ops.values()]
+    assert not any("non implémentée" in s for s in summaries)

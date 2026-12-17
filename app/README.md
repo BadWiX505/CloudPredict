@@ -4,10 +4,10 @@ Tableau de bord qui prédit l'utilisation CPU d'une VM **5 minutes dans le futur
 
 > Toutes les VMs, mesures et décisions d'infrastructure sont **simulées**. Aucun provisionnement cloud n'est effectué.
 
-État : **étape 3 — inférence et contrat du modèle**.
+État : **étape 4 — placement et autoscaling**.
 - Le backend charge `model.json`, reproduit le prétraitement des notebooks et calcule les prévisions avec NumPy.
-- **Aucun artefact n'est encore livré** : tant qu'il manque, les prévisions restent « Modèle indisponible ».
-- Le placement et l'autoscaling arrivent à l'étape 4 ; leurs routes répondent `501 not_implemented`.
+- Le placement et l'autoscaling s'appuient sur ces prévisions ; ce sont des décisions **simulées**.
+- **Aucun artefact n'est encore livré** : tant qu'il manque, les prévisions restent « Modèle indisponible » et le placement comme l'autoscaling répondent `503 model_unavailable`.
 
 Ce README sera complété à l'étape 5 (parcours de démonstration).
 
@@ -127,8 +127,27 @@ Les types de référence sont dans `frontend/src/types/api.ts` et `backend/cloud
 | `POST /api/simulation/step` | ✅ | `{"cursor": n}` → observation `n+1` de chaque VM (409 en fin de replay) |
 | `POST /api/scenarios/generate` | ✅ | `{"scenario": "batch", "seed": 7}` → métriques et CPU à t−15/−10/−5 |
 | `POST /api/predict` | ✅ | Métriques, timestamp UTC et CPU à t−5/−10/−15 → `raw_prediction`, `predicted_cpu`, `clipped`, `target_timestamp` (422 entrée invalide, 503 sans modèle) |
-| `POST /api/placement/recommend` | ⏳ 501 | Étape 4 |
-| `POST /api/autoscaling/recommend` | ⏳ 501 | Étape 4 |
+| `POST /api/placement/recommend` | ✅ | `{"cpu_vcpus": 2, "memory_gib": 4}` → VM recommandée, alternatives, VMs insuffisantes, capacité supplémentaire (503 sans modèle) |
+| `POST /api/autoscaling/recommend` | ✅ | Seuils et bornes → action par VM, raison, journal horodaté (422 si incohérent, 503 sans modèle) |
+
+### Placement (heuristique simulée)
+
+Pour chaque VM, le backend appelle le service d'inférence au curseur donné :
+
+- **marge CPU prédite** = `vCPU × (1 − CPU prédit / 100)` ;
+- **mémoire disponible** = `mémoire provisionnée × (1 − mémoire utilisée / 100)`.
+
+Parmi les VMs dont la marge couvre le besoin CPU et la mémoire le besoin mémoire, la **plus grande marge** est recommandée. En cas d'égalité, la VM avec le plus de mémoire disponible l'emporte, puis l'id. Les autres VMs compatibles sont proposées comme alternatives ; les VMs insuffisantes sont listées avec leur raison. Si aucune VM ne convient, la réponse a le statut `no_capacity` et suggère une capacité supplémentaire : une nouvelle VM de taille standard, et ce qui manque à la VM existante la plus proche.
+
+### Autoscaling (capacité suggérée simulée)
+
+| CPU prédit | Action |
+| --- | --- |
+| au-dessus du seuil haut | +1 instance |
+| en dessous du seuil bas | −1 instance |
+| entre les seuils (bornes incluses) | maintien |
+
+Le résultat est toujours ramené entre `min_instances` et `max_instances`, avec `limit_reached` et une explication : borne déjà atteinte, ou instances ramenées dans les bornes. Contraintes vérifiées : `0 ≤ seuil bas < seuil haut ≤ 100` et `1 ≤ min ≤ max`. Le nombre d'instances actuel vient de l'inventaire simulé ; le client peut fournir le sien avec `current_instances` (`{"vm-01": 3}`), comme il fournit son curseur. Le journal associe à chaque VM l'horodatage de l'observation, la prévision et la recommandation.
 
 Le curseur est l'index de l'observation courante, entre `min_cursor = 3` (trois lags disponibles) et `max_cursor`. Sans curseur, le replay part du début (`initial_cursor = 36`, soit 3 h d'historique). Reset revient à appeler `GET /api/vms` sans curseur.
 
@@ -157,10 +176,11 @@ app/backend/
 │   ├── config.py       Settings (variables d'environnement)
 │   ├── errors.py       ApiError + enveloppe {"error": {...}}
 │   ├── deps.py         accès aux services
-│   ├── routes/         health, model, vms, simulation, scenarios, predict, pending (routes 501)
+│   ├── routes/         health, model, vms, simulation, scenarios, predict, placement, autoscaling
 │   ├── schemas/        contrats Pydantic (documentés dans OpenAPI)
 │   ├── simulation/     profils de VMs, générateur NumPy, store, scénarios
 │   ├── features/       feature engineering (heure UTC, lags, polynôme)
+│   ├── cloud/          placement et autoscaling (logique pure, décisions simulées)
 │   └── inference/      chargement/validation de model.json + service de prévision unique
 ├── models/             emplacement par défaut de model.json + contrat (README)
 ├── tests/              pytest (les artefacts de test sont fictifs et temporaires)

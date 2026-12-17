@@ -1,6 +1,6 @@
 [project]
 name = "cloudpredict-backend"
-version = "0.3.0"
+version = "0.4.0"
 description = "API FastAPI de CloudPredict : inventaire de VMs simulées, replay et prévision CPU à +5 min"
 requires-python = ">=3.11"
 
