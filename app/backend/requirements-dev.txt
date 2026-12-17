@@ -1,0 +1,13 @@
+# Dépendances de test, en plus des dépendances d'exécution.
+-r requirements.txt
+pytest==9.2.0
+# Client HTTP du TestClient Starlette (httpx2 remplace httpx, déprécié par Starlette 1.x).
+httpx2==2.18.1
+httpcore2==2.18.1
+truststore==0.10.5
+certifi==2026.11.20
+# Dépendances transitives de pytest
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
