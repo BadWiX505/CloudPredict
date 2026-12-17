@@ -13,7 +13,7 @@ from . import __version__
 from .config import Settings
 from .errors import install_error_handlers
 from .inference.service import ForecastService
-from .routes import health, pending, scenarios, simulation, vms
+from .routes import health, model, pending, predict, scenarios, simulation, vms
 from .simulation.store import SimulationStore
 
 DESCRIPTION = """
@@ -39,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.store = SimulationStore(settings)
-    app.state.forecaster = ForecastService()
+    app.state.forecaster = ForecastService(settings.model_path)
 
     app.add_middleware(
         CORSMiddleware,
@@ -49,7 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_error_handlers(app)
 
-    for module in (health, vms, simulation, scenarios, pending):
+    for module in (health, model, vms, simulation, scenarios, predict, pending):
         app.include_router(module.router, prefix="/api")
     return app
 

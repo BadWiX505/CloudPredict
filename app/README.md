@@ -4,12 +4,12 @@ Tableau de bord qui prédit l'utilisation CPU d'une VM **5 minutes dans le futur
 
 > Toutes les VMs, mesures et décisions d'infrastructure sont **simulées**. Aucun provisionnement cloud n'est effectué.
 
-État : **étape 2 — backend et simulation**.
-- Le frontend (étape 1) et le backend FastAPI (`app/backend/`) fonctionnent ensemble.
-- L'inventaire, l'historique, le replay et les scénarios sont servis.
-- L'inférence (étape 3), le placement et l'autoscaling (étape 4) ne sont pas encore implémentés. Leurs routes répondent `501 not_implemented`, et les prévisions restent « Modèle indisponible ».
+État : **étape 3 — inférence et contrat du modèle**.
+- Le backend charge `model.json`, reproduit le prétraitement des notebooks et calcule les prévisions avec NumPy.
+- **Aucun artefact n'est encore livré** : tant qu'il manque, les prévisions restent « Modèle indisponible ».
+- Le placement et l'autoscaling arrivent à l'étape 4 ; leurs routes répondent `501 not_implemented`.
 
-Ce README sera complété à l'étape 5 (configuration du modèle, parcours de démonstration).
+Ce README sera complété à l'étape 5 (parcours de démonstration).
 
 ## Prérequis
 
@@ -52,6 +52,15 @@ Tests : `python -m pip install -r requirements-dev.txt` puis `python -m pytest`.
 | `CLOUDPREDICT_DAYS` | `2` | Durée simulée (576 points de 5 min) |
 | `CLOUDPREDICT_START` | `2024-03-01T00:00:00Z` | Premier timestamp simulé (UTC) |
 | `CLOUDPREDICT_CORS_ORIGINS` | ports 5173 / 4173 en local | Origines autorisées si le frontend appelle le backend sans proxy |
+| `CLOUDPREDICT_MODEL_PATH` | `app/backend/models/model.json` | Artefact du modèle (voir ci-dessous) |
+
+### Modèle
+
+Le contrat de l'artefact (proposition à confirmer avec l'équipe ML), les deux formats acceptés et les vérifications effectuées sont décrits dans [`backend/models/README.md`](backend/models/README.md).
+
+- **Sans artefact, ou avec un artefact invalide :** le backend reste disponible. `/api/health` indique `missing` ou `invalid` avec la raison. Les routes de consultation et de replay renvoient les mesures avec `forecast.prediction = null`. `POST /api/predict` répond `503 model_unavailable`.
+- **Format natif du notebook d'entraînement :** `polynomial_regression.json` est accepté s'il déclare aussi `feature_names` et `prediction_horizon_minutes`.
+- **Nouvel artefact :** redémarrez le serveur pour le charger.
 
 Exemple PowerShell : `$env:CLOUDPREDICT_SEED = "7"`. Exemple Bash : `export CLOUDPREDICT_SEED=7`.
 
@@ -111,22 +120,32 @@ Les types de référence sont dans `frontend/src/types/api.ts` et `backend/cloud
 | Route | Statut | Rôle |
 | --- | --- | --- |
 | `GET /api/health` | ✅ | Disponibilité du backend et du modèle, paramètres de simulation |
-| `GET /api/model` | ✅ partiel | Indique l'absence de modèle (`available: false`). Les métadonnées arrivent à l'étape 3 |
-| `GET /api/vms?cursor=` | ✅ | Inventaire de 10 VMs simulées au curseur, prévision absente avec son statut |
+| `GET /api/model` | ✅ | Métadonnées, poids, biais, standardisation, évaluation fournie ; ou `available: false` avec la raison |
+| `GET /api/vms?cursor=` | ✅ | Inventaire de 10 VMs simulées au curseur, avec prévision (ou prévision absente avec son statut) |
 | `GET /api/vms/{id}?cursor=` | ✅ | État et capacités d'une VM (404 si inconnue) |
 | `GET /api/vms/{id}/history?cursor=&limit=` | ✅ | Historique chronologique, pas de 5 min, 72 points par défaut |
 | `POST /api/simulation/step` | ✅ | `{"cursor": n}` → observation `n+1` de chaque VM (409 en fin de replay) |
 | `POST /api/scenarios/generate` | ✅ | `{"scenario": "batch", "seed": 7}` → métriques et CPU à t−15/−10/−5 |
-| `POST /api/predict` | ⏳ 501 | Étape 3 |
+| `POST /api/predict` | ✅ | Métriques, timestamp UTC et CPU à t−5/−10/−15 → `raw_prediction`, `predicted_cpu`, `clipped`, `target_timestamp` (422 entrée invalide, 503 sans modèle) |
 | `POST /api/placement/recommend` | ⏳ 501 | Étape 4 |
 | `POST /api/autoscaling/recommend` | ⏳ 501 | Étape 4 |
 
 Le curseur est l'index de l'observation courante, entre `min_cursor = 3` (trois lags disponibles) et `max_cursor`. Sans curseur, le replay part du début (`initial_cursor = 36`, soit 3 h d'historique). Reset revient à appeler `GET /api/vms` sans curseur.
 
-Exemple :
+Exemples :
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/simulation/step -H "Content-Type: application/json" -d '{"cursor": 36}'
+
+curl -X POST http://127.0.0.1:8000/api/predict -H "Content-Type: application/json" -d '{
+  "timestamp": "2024-03-01T23:55:00Z",
+  "metrics": {"cpu_usage": 42, "mem_usage": 55, "disk_read": 120, "disk_write": 80, "net_rx": 300, "net_tx": 250},
+  "cpu_history": [
+    {"timestamp": "2024-03-01T23:40:00Z", "cpu_usage": 35},
+    {"timestamp": "2024-03-01T23:45:00Z", "cpu_usage": 38},
+    {"timestamp": "2024-03-01T23:50:00Z", "cpu_usage": 40}
+  ]
+}'
 ```
 
 ## Arborescence du backend
@@ -138,11 +157,13 @@ app/backend/
 │   ├── config.py       Settings (variables d'environnement)
 │   ├── errors.py       ApiError + enveloppe {"error": {...}}
 │   ├── deps.py         accès aux services
-│   ├── routes/         health, vms, simulation, scenarios, pending (routes 501)
+│   ├── routes/         health, model, vms, simulation, scenarios, predict, pending (routes 501)
 │   ├── schemas/        contrats Pydantic (documentés dans OpenAPI)
 │   ├── simulation/     profils de VMs, générateur NumPy, store, scénarios
-│   └── inference/      service de prévision unique (sans modèle à l'étape 2)
-├── tests/              pytest
+│   ├── features/       feature engineering (heure UTC, lags, polynôme)
+│   └── inference/      chargement/validation de model.json + service de prévision unique
+├── models/             emplacement par défaut de model.json + contrat (README)
+├── tests/              pytest (les artefacts de test sont fictifs et temporaires)
 ├── requirements.txt    dépendances figées
 └── requirements-dev.txt
 ```

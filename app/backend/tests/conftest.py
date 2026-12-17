@@ -8,8 +8,10 @@ from cloudpredict.main import create_app
 
 
 @pytest.fixture(scope="session")
-def settings() -> Settings:
-    return Settings(seed=42)
+def settings(tmp_path_factory) -> Settings:
+    # Chemin de modèle volontairement absent : ces tests valident le fonctionnement SANS artefact,
+    # indépendamment d'un éventuel app/backend/models/model.json réel.
+    return Settings(seed=42, model_path=tmp_path_factory.mktemp("no-model") / "model.json")
 
 
 @pytest.fixture(scope="session")

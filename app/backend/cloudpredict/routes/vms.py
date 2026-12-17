@@ -27,7 +27,7 @@ def build_summary(store: SimulationStore, forecaster: ForecastService, vm_id: st
         memory_gib=spec.memory_gib,
         instances=spec.instances,
         current=MetricPoint(**store.point(vm_id, cursor)),
-        forecast=forecaster.forecast_replay(cursor),
+        forecast=forecaster.forecast_replay(store, vm_id, cursor),
     )
 
 

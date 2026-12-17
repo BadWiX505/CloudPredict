@@ -5,11 +5,16 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 
 DEFAULT_SEED = 42
 DEFAULT_DAYS = 2
 DEFAULT_START = "2024-03-01T00:00:00Z"
 DEFAULT_CORS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_MODEL_PATH = BACKEND_DIR / "models" / "model.json"
+"""Chemin par défaut de l'artefact : app/backend/models/model.json."""
 
 INTERVAL_MINUTES = 5
 """Pas de temps des séries simulées (minutes)."""
@@ -40,6 +45,8 @@ class Settings:
     default_history_limit: int = 72
     """Nombre de points renvoyés par défaut par /history (6 h)."""
     cors_origins: tuple[str, ...] = tuple(DEFAULT_CORS.split(","))
+    model_path: Path | None = DEFAULT_MODEL_PATH
+    """Artefact du modèle (CLOUDPREDICT_MODEL_PATH ; relatif = depuis le dossier courant)."""
 
     @property
     def n_points(self) -> int:
@@ -66,6 +73,9 @@ class Settings:
             seed=int(os.environ.get("CLOUDPREDICT_SEED", DEFAULT_SEED)),
             days=int(os.environ.get("CLOUDPREDICT_DAYS", DEFAULT_DAYS)),
             start=_parse_utc(os.environ.get("CLOUDPREDICT_START", DEFAULT_START)),
+            model_path=Path(os.environ["CLOUDPREDICT_MODEL_PATH"]).resolve()
+            if os.environ.get("CLOUDPREDICT_MODEL_PATH")
+            else DEFAULT_MODEL_PATH,
             cors_origins=tuple(
                 o.strip() for o in os.environ.get("CLOUDPREDICT_CORS_ORIGINS", DEFAULT_CORS).split(",") if o.strip()
             ),

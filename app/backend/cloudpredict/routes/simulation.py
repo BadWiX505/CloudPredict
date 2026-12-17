@@ -37,7 +37,7 @@ def step(
         timestamp=store.timestamp(nxt),
         has_next=store.has_next(nxt),
         vms=[
-            VmStep(vm_id=spec.id, point=MetricPoint(**store.point(spec.id, nxt)), forecast=forecaster.forecast_replay(nxt))
+            VmStep(vm_id=spec.id, point=MetricPoint(**store.point(spec.id, nxt)), forecast=forecaster.forecast_replay(store, spec.id, nxt))
             for spec in store.specs
         ],
     )
