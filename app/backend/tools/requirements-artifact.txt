@@ -1,0 +1,5 @@
+# Dépendances de tools/build_model_artifact.py uniquement (pas du serveur).
+# Versions avec lesquelles models/model.json a été généré et vérifié.
+numpy==2.5.5
+pandas==2.2.3
+scikit-learn==1.5.2

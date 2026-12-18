@@ -1,4 +1,17 @@
-# Artefact du modèle — contrat proposé (à confirmer avec l'équipe ML)
+# Artefact du modèle
+
+## Modèle livré : `model.json`
+
+`model.json` est le modèle de l'équipe ML au **format 2** ci-dessous :
+- **source** : `models/polynomial_regression.json` à la racine du dépôt (régression Ridge from scratch, degré 1, λ = 1) ;
+- **clés d'origine** reprises sans modification : poids, `mean` et `std` y compris la colonne de biais, métriques ;
+- **clés ajoutées** : `name`, `feature_names`, `prediction_horizon_minutes`, `time_convention`, `reference_examples` (5 lignes réelles du jeu de test, prédiction brute calculée par la fonction `predict` du notebook) et `provenance` (empreintes sha256 des fichiers sources, données d'entraînement, sélection des exemples).
+
+Il est généré par `../tools/build_model_artifact.py` et contrôlé par `../tests/test_delivered_model.py`. Résultats et limites : voir la section « Résultats de la validation du modèle livré » de `app/README.md`.
+
+---
+
+## Contrat
 
 Le backend charge le modèle au démarrage depuis :
 

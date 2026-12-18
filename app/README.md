@@ -6,8 +6,9 @@ Tableau de bord qui prédit l'utilisation CPU d'une VM **5 minutes dans le futur
 
 **État :**
 - L'application est complète : 6 pages raccordées au backend, replay, comparateur What-if, placement et autoscaling.
-- Le modèle de régression est entraîné par l'équipe ML et chargé depuis `model.json`.
-- **Ce fichier n'est pas encore livré** : tant qu'il manque, toutes les prévisions restent « Modèle indisponible » et aucune valeur n'est inventée (voir [Prévisions à valider](#prévisions-à-valider-à-la-réception-du-modèle)).
+- **Le modèle de l'équipe ML est intégré** : `backend/models/model.json`, construit à partir de `models/polynomial_regression.json` sans modifier ses poids ni sa standardisation. C'est une régression Ridge from scratch de degré 1 (RMSE test 3,68 ; R² test 0,896).
+- Ses prédictions sont **vérifiées** : l'API reproduit à 10⁻¹⁴ près les prédictions brutes calculées par le notebook sur 5 lignes réelles du jeu de test (`reference_check.passed: true`).
+- **Limite connue** : les métriques simulées sortent du domaine d'entraînement du modèle. Les prévisions du replay sont donc peu fiables (voir [Résultats de la validation](#résultats-de-la-validation-du-modèle-livré)).
 
 ## Sommaire
 
@@ -137,6 +138,26 @@ Sans artefact, ou avec un artefact invalide :
 
 **Aucun modèle de substitution n'est utilisé.**
 
+#### Modèle livré
+
+`backend/models/model.json` est produit par [`backend/tools/build_model_artifact.py`](backend/tools/build_model_artifact.py) :
+- le script reprend **toutes** les clés et valeurs de `models/polynomial_regression.json` (format 2) ;
+- il ajoute `name`, `feature_names`, `prediction_horizon_minutes`, `time_convention`, `reference_examples` et `provenance` ;
+- les fichiers des collègues ne sont jamais modifiés.
+
+Pour le régénérer (pandas et scikit-learn sont nécessaires, comme pour le notebook) :
+
+```powershell
+py -3.12 -m venv .venv-artifact
+.\.venv-artifact\Scripts\python.exe -m pip install -r app\backend\tools\requirements-artifact.txt
+.\.venv-artifact\Scripts\python.exe app\backend\tools\build_model_artifact.py     # depuis la racine du dépôt
+```
+
+Le script exécute les fonctions du notebook `CloudPredict-Notebook-Complete.ipynb`, extraites du notebook lui-même. Il s'arrête si l'un des points suivants n'est pas retrouvé exactement :
+- l'ordre des 11 variables ;
+- la moyenne et l'écart-type d'entraînement ;
+- le RMSE et le R² de test enregistrés dans le fichier des collègues.
+
 ## Accès à l'API en développement
 
 Le navigateur appelle toujours des URL relatives `/api/...`. En `dev` (5173) et en `preview` (4173), Vite redirige `/api` vers FastAPI, ce qui évite CORS.
@@ -237,7 +258,7 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/simulation/step -Conten
 
 ## Vérifier le modèle des collègues
 
-À faire dès la réception de l'artefact. Aucun réentraînement n'est nécessaire.
+Procédure à suivre à chaque nouvelle version du modèle. Aucun réentraînement n'est nécessaire. Pour le modèle actuel, les étapes 1 à 5 sont automatisées par `build_model_artifact.py` et par `tests/test_delivered_model.py`.
 
 1. **Compléter l'artefact si besoin.** Pour le format natif du notebook, ajoutez avant le `json.dump` :
    ```python
@@ -266,27 +287,28 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/simulation/step -Conten
    - le type réel (régression linéaire multiple ou polynomiale) ;
    - les coefficients ;
    - **uniquement** les métriques présentes dans l'artefact.
-7. **Relancer les tests** (`python -m pytest`). Ils n'utilisent pas le vrai modèle et doivent toujours passer.
+7. **Relancer les tests** (`python -m pytest`). `tests/test_delivered_model.py` contrôle le `model.json` réel ; les autres tests utilisent des fixtures.
 
-### Prévisions à valider à la réception du modèle
+### Résultats de la validation du modèle livré
 
-Faute de `model.json`, **aucune prévision n'a encore été produite avec le vrai modèle**. Le chemin complet a été vérifié avec une fixture mathématique de test, jamais livrée ni utilisée par l'application. Restent à valider avec le modèle réel :
-
-| À valider | Où | Comment |
-| --- | --- | --- |
-| Ordre et noms des 11 features | `/api/model` → `input_features` | identique aux colonnes de `X_train` |
-| Convention horaire (UTC, `hour = h + min/60`) et lags `cpu_lag_5/10/15` = t−5/−10/−15 min | Model Information, `reference_check` | exemples de référence reproduits |
-| Standardisation (μ, σ par terme) et ordre des termes polynomiaux | `reference_check` | idem |
-| CPU prédit +5 min (cartes, graphique, alertes, agrégats) | Overview, VM Monitoring | valeurs plausibles, bornage `clipped` rare |
-| Prévision ponctuelle et comparaison What-if | Workload Simulator | `raw_prediction` = notebook pour une même ligne |
-| Marges CPU prédites et VM recommandée | Intelligent Placement | cohérence avec le CPU prédit affiché |
-| Actions +1 / −1 / maintien | Autoscaling | cohérence avec les seuils |
-| Métriques d'évaluation | Model Information | identiques à celles du notebook (RMSE, R² test) |
-| Ordres de grandeur des métriques simulées par rapport au jeu d'entraînement | toutes les pages | le modèle peut extrapoler si les débits ou CPU simulés sortent de la plage d'entraînement |
+| Point | Résultat |
+| --- | --- |
+| Données d'entraînement | Les 6 fichiers de `dataset/` au commit `16a9f14` (1, 20, 17, 4, 8, 13), remplacés ensuite au commit `291c857`. Le dossier `dataset/` **actuel** contient d'autres VMs, **non utilisées** pour ce modèle. Seul cet ordre de fichiers redonne exactement la standardisation sauvegardée ; c'est aussi celui de la sortie `df.head()` du notebook |
+| Ordre des 11 variables | `cpu_usage, disk_read, disk_write, net_rx, net_tx, mem_usage, hour_sin, hour_cos, cpu_lag_5, cpu_lag_10, cpu_lag_15` (sortie du notebook et reconstruction identiques) |
+| Prétraitement | Polynôme de degré 1 → colonne de 1 en tête → z-score. `mean[0] = 0` et `std[0] = 1`, donc `w0` est le biais. Standardisation recalculée à 10⁻¹⁵ près |
+| Unités | CPU en % ; mémoire en % de la mémoire provisionnée ; disque et réseau en KB/s ; horodatage CSV en **secondes** Unix (colonne libellée « [ms] » ; le notebook utilise `unit="s"`) |
+| Heure | UTC, `hour = heure + minute/60` (secondes ignorées), comme le backend |
+| Pas de temps | 300 s nominal. 96 % des pas sont à 300 s pour 1, 13, 17 et 20 ; seulement 29 % pour 4 et 8, qui ont des horodatages dupliqués. Les lags du notebook décalent des **lignes** : là, `cpu_lag_5` n'est pas toujours t−5 min. Les exemples de référence n'utilisent que des lignes espacées d'exactement 300 s |
+| Métriques | RMSE et R² de test recalculés à 4·10⁻¹⁶ près. Seules ces métriques sont affichées (ni MAE, ni courbe de perte, ni comparaison sklearn dans le fichier) |
+| Reproduction par l'API | 5 lignes réelles du jeu de test : écart maximal 1,4·10⁻¹⁴, y compris une prédiction brute négative bornée à 0 |
+| **Domaine de validité** | Le modèle a appris sur des VMs presque inactives (CPU moyen 1,6 %, mémoire 2,6 %, net_tx 1,3 KB/s). Les VMs simulées en sont très loin (net_tx médian z ≈ 41, mémoire z ≈ 13). Sur le replay simulé, l'écart avec le CPU suivant atteint environ 32 points (RMSE), contre 3,68 sur le vrai jeu de test, et 7 VMs sur 10 sont presque toujours bornées à 0 %. **Ces prévisions ne doivent pas être interprétées comme fiables** tant que le simulateur ou le modèle n'est pas ajusté |
+| Bornes de l'API | Mémoire > 100 % présente dans les données d'entraînement (max 104,6 %) : une telle entrée serait refusée (422) par `/api/predict` |
 
 ## Parcours de démonstration
 
 Environ 10 minutes, backend et frontend démarrés, **modèle chargé** de préférence. Sans modèle, le même parcours montre les états « Modèle indisponible ».
+
+> Avec le modèle livré, les prévisions du replay sont calculées correctement mais **hors du domaine d'entraînement** (voir [Résultats de la validation](#résultats-de-la-validation-du-modèle-livré)). Présentez-les comme une démonstration du raccordement, pas comme des prévisions fiables.
 
 1. **Overview** (http://localhost:5173) :
    - badge « Données simulées » ;
@@ -351,7 +373,12 @@ Ce que couvrent les tests :
   - rechargement au changement de modèle ;
   - `current_instances` ;
   - affichage des seules métriques fournies.
-- **Fixtures** : les artefacts de test sont des fixtures mathématiques, créées dans des dossiers temporaires, jamais utilisées par l'application.
+- **Modèle réel** : `test_delivered_model.py` charge `models/model.json` et vérifie :
+  - `reference_check.passed` ;
+  - la reproduction des prédictions brutes du notebook par `/api/predict` ;
+  - le traitement du biais ;
+  - la conservation des valeurs du fichier des collègues.
+- **Fixtures** : les autres artefacts de test sont des fixtures mathématiques, créées dans des dossiers temporaires, jamais utilisées par l'application.
 
 ## Arborescence
 
@@ -371,8 +398,9 @@ app/
 │   │   ├── features/        feature engineering (heure UTC, lags, termes polynomiaux)
 │   │   ├── inference/       chargement/validation de model.json + service de prévision unique
 │   │   └── cloud/           placement et autoscaling (décisions simulées)
-│   ├── models/              emplacement par défaut de model.json + contrat (README)
-│   ├── tests/               pytest
+│   ├── models/              model.json (modèle livré, intégré) + contrat (README)
+│   ├── tools/               build_model_artifact.py (construction et vérification de model.json)
+│   ├── tests/               pytest (dont test_delivered_model.py : le vrai model.json)
 │   ├── pyproject.toml
 │   ├── requirements.txt     dépendances figées
 │   └── requirements-dev.txt

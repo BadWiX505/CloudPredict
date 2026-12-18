@@ -1,0 +1,254 @@
+{
+  "degree": 1,
+  "regularizationParameter": 1.0,
+  "learning_rate": 0.005,
+  "n_iterations": 5000,
+  "n_input_features": 11,
+  "metrics": {
+    "rmse_train": 3.2394751091265586,
+    "rmse_test": 3.675671649484194,
+    "r2_train": 0.9066312971377017,
+    "r2_test": 0.8963910571208357
+  },
+  "weights": [
+    1.553339400826973,
+    9.455804321577624,
+    0.19501696652501319,
+    0.5468587767994834,
+    1.0083925791721686,
+    -1.080002917766609,
+    0.057102456889015225,
+    -0.033755585374166404,
+    -0.060541634199294536,
+    0.1511232182439644,
+    0.05204987244465509,
+    -0.2101186444188844
+  ],
+  "mean": [
+    0.0,
+    1.5628927555855852,
+    6.987424404064645,
+    145.16306736003227,
+    5.447714134728846,
+    1.2953971374589193,
+    2.6081351550605874,
+    -0.00032966893835733755,
+    0.0041716629068994406,
+    1.5779408125865972,
+    1.5808384125920452,
+    1.5810060256398035
+  ],
+  "std": [
+    1.0,
+    10.618465263639056,
+    173.8754466891479,
+    1423.1483988445543,
+    92.64146742018792,
+    20.006883451928342,
+    3.923355794280885,
+    0.7074036087053511,
+    0.7067974412359022,
+    10.686671485062888,
+    10.699917466558803,
+    10.715203169253188
+  ],
+  "name": "CloudPredict — régression Ridge from scratch (degré 1)",
+  "feature_names": [
+    "cpu_usage",
+    "disk_read",
+    "disk_write",
+    "net_rx",
+    "net_tx",
+    "mem_usage",
+    "hour_sin",
+    "hour_cos",
+    "cpu_lag_5",
+    "cpu_lag_10",
+    "cpu_lag_15"
+  ],
+  "prediction_horizon_minutes": 5,
+  "time_convention": {
+    "timezone": "UTC",
+    "hour_includes_minutes": true
+  },
+  "reference_examples": [
+    {
+      "timestamp": "2013-08-18T01:11:31Z",
+      "metrics": {
+        "cpu_usage": 0.0,
+        "mem_usage": 1.4665857950846355,
+        "disk_read": 0.0,
+        "disk_write": 0.0,
+        "net_rx": 0.0,
+        "net_tx": 0.0
+      },
+      "cpu_history": [
+        {
+          "timestamp": "2013-08-18T00:56:31Z",
+          "cpu_usage": 0.0
+        },
+        {
+          "timestamp": "2013-08-18T01:01:31Z",
+          "cpu_usage": 0.0
+        },
+        {
+          "timestamp": "2013-08-18T01:06:31Z",
+          "cpu_usage": 0.0
+        }
+      ],
+      "expected_raw_prediction": -0.0028138387194973635,
+      "source": {
+        "file": "dataset/13.csv",
+        "split": "test",
+        "target_cpu_usage": 0.0
+      }
+    },
+    {
+      "timestamp": "2013-09-06T15:49:18Z",
+      "metrics": {
+        "cpu_usage": 0.0,
+        "mem_usage": 2.26654052734375,
+        "disk_read": 0.0,
+        "disk_write": 0.8666666666666667,
+        "net_rx": 0.0,
+        "net_tx": 0.0
+      },
+      "cpu_history": [
+        {
+          "timestamp": "2013-09-06T15:34:18Z",
+          "cpu_usage": 0.0
+        },
+        {
+          "timestamp": "2013-09-06T15:39:18Z",
+          "cpu_usage": 0.0
+        },
+        {
+          "timestamp": "2013-09-06T15:44:18Z",
+          "cpu_usage": 0.0
+        }
+      ],
+      "expected_raw_prediction": 0.19175838157772995,
+      "source": {
+        "file": "dataset/13.csv",
+        "split": "test",
+        "target_cpu_usage": 0.0
+      }
+    },
+    {
+      "timestamp": "2013-09-06T03:49:14Z",
+      "metrics": {
+        "cpu_usage": 0.6666666666666667,
+        "mem_usage": 0.0,
+        "disk_read": 0.0,
+        "disk_write": 1.3333333333333333,
+        "net_rx": 0.0,
+        "net_tx": 1.0666666666666669
+      },
+      "cpu_history": [
+        {
+          "timestamp": "2013-09-06T03:34:14Z",
+          "cpu_usage": 0.5833333333333334
+        },
+        {
+          "timestamp": "2013-09-06T03:39:14Z",
+          "cpu_usage": 0.7333333333333333
+        },
+        {
+          "timestamp": "2013-09-06T03:44:14Z",
+          "cpu_usage": 0.7333333333333333
+        }
+      ],
+      "expected_raw_prediction": 0.5245978800658557,
+      "source": {
+        "file": "dataset/1.csv",
+        "split": "test",
+        "target_cpu_usage": 0.6
+      }
+    },
+    {
+      "timestamp": "2013-09-09T20:44:45Z",
+      "metrics": {
+        "cpu_usage": 90.21666666666664,
+        "mem_usage": 10.733330249786377,
+        "disk_read": 667.4,
+        "disk_write": 1545.2,
+        "net_rx": 0.0,
+        "net_tx": 1.2
+      },
+      "cpu_history": [
+        {
+          "timestamp": "2013-09-09T20:29:45Z",
+          "cpu_usage": 86.21666666666665
+        },
+        {
+          "timestamp": "2013-09-09T20:34:45Z",
+          "cpu_usage": 91.1
+        },
+        {
+          "timestamp": "2013-09-09T20:39:45Z",
+          "cpu_usage": 84.98333333333333
+        }
+      ],
+      "expected_raw_prediction": 81.778265451322,
+      "source": {
+        "file": "dataset/1.csv",
+        "split": "test",
+        "target_cpu_usage": 92.85
+      }
+    },
+    {
+      "timestamp": "2013-08-12T14:25:46Z",
+      "metrics": {
+        "cpu_usage": 95.08333333333334,
+        "mem_usage": 15.06666382153829,
+        "disk_read": 0.0,
+        "disk_write": 1.7333333333333334,
+        "net_rx": 0.0,
+        "net_tx": 1.3333333333333333
+      },
+      "cpu_history": [
+        {
+          "timestamp": "2013-08-12T14:10:46Z",
+          "cpu_usage": 92.75
+        },
+        {
+          "timestamp": "2013-08-12T14:15:46Z",
+          "cpu_usage": 86.78333333333335
+        },
+        {
+          "timestamp": "2013-08-12T14:20:46Z",
+          "cpu_usage": 89.51666666666667
+        }
+      ],
+      "expected_raw_prediction": 84.85876008776133,
+      "source": {
+        "file": "dataset/1.csv",
+        "split": "test",
+        "target_cpu_usage": 94.25
+      }
+    }
+  ],
+  "provenance": {
+    "model_file": "models/polynomial_regression.json",
+    "model_sha256": "21061a0cd79a6ce661738041b3f2e271ec2ee85ef1e82d1d5f49de6c02eb8209",
+    "model_npz_sha256": "52e86ddce433013d9b186a2785b81f13b03d6b9b02e10bd5fee6d7f3b5e7fe0a",
+    "notebook": "CloudPredict-Notebook-Complete.ipynb",
+    "notebook_sha256": "8c13a1326e12c8ebf2655350d19ee5cc753f8c0040cde5c4b3e195d556af6aa9",
+    "training_data": {
+      "git_revision": "16a9f14",
+      "files_in_order": [
+        "dataset/1.csv",
+        "dataset/20.csv",
+        "dataset/17.csv",
+        "dataset/4.csv",
+        "dataset/8.csv",
+        "dataset/13.csv"
+      ],
+      "rows_prepared": 27581,
+      "note": "Fichiers de dataset/ au commit 16a9f14, remplacés au commit 291c857 : le dossier dataset/ actuel contient d'autres VMs, non utilisées pour ce modèle."
+    },
+    "split": "train_test_split(test_size=0.2, shuffle=True, random_state=42)",
+    "reference_selection": "lignes du jeu de test dont t−5/−10/−15 sont espacées de 300 s, quantiles [0.1, 0.5, 0.9, 0.99, 1.0] du CPU courant ; prédiction brute = predict() du notebook",
+    "generator": "app/backend/tools/build_model_artifact.py"
+  }
+}
